@@ -1,5 +1,5 @@
 name: AI Regression Guard
-description: Detect per-case AI evaluation regressions and missing trials in two saved JSON reports.
+description: Detect per-question AI evaluation regressions and missing trials in two saved JSON reports.
 branding:
   icon: activity
   color: purple
@@ -20,9 +20,9 @@ outputs:
   verdict:
     description: PASS, REGRESSION, INCONCLUSIVE or INVALID
   regressions:
-    description: Number of distinct regressed trials
+    description: Number of regressed groups
   incomplete:
-    description: Number of distinct incomparable trials
+    description: Number of incomplete groups
 runs:
   using: node24
   main: index.js

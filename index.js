@@ -19,14 +19,41 @@ function index(run) {
   }
   return map;
 }
+function group(trials, grouping) {
+  const groups = new Map();
+  for (const [id,row] of trials) {
+    const key = grouping === 'trial' ? id : id.replace(/-r[0-9]+$/, '');
+    if (!groups.has(key)) groups.set(key, []);
+    const rows = groups.get(key);
+    check(!rows.length || (key !== id && rows[0].id !== key), 'Mixed plain and repeated IDs');
+    rows.push(row);
+  }
+  return groups;
+}
+function mean(rows, key) {
+  const values = rows.map(row => row.metrics?.[key]);
+  if (!values.every(Number.isFinite)) return null;
+  // Canonical addition order keeps permutations equivalent for continuous metrics too.
+  values.sort((a,b) => a-b);
+  const average = values.reduce((sum,v) => sum + v, 0) / values.length;
+  check(Number.isFinite(average), 'Numeric overflow');
+  return {
+    value: average,
+    display: values.every(v => v === 0 || v === 1)
+      ? values.filter(Boolean).length + '/' + values.length : String(average)
+  };
+}
 function compare(base, current, policy) {
-  const before = index(base), after = index(current);
+  const grouping = base.grouping ?? 'question';
+  check(['question','trial'].includes(grouping) && grouping === (current.grouping ?? 'question'), 'Invalid or mismatched grouping');
+  const before = group(index(base),grouping), after = group(index(current),grouping);
   check(before.size && base.suite === current.suite, 'Empty baseline or mismatched suite');
   check(object(policy) && Object.keys(policy).length, 'Empty policy');
   const rules = Object.entries(policy);
   for (const [name,r] of rules) {
     check(label(name) && object(r) && ['higher','lower'].includes(r.direction)
-      && Object.keys(r).every(k => ['direction','tolerance','relative'].includes(k))
+      && Object.keys(r).every(k => ['direction','tolerance','relative','minRepeats'].includes(k))
+      && (r.minRepeats === undefined || (Number.isSafeInteger(r.minRepeats) && r.minRepeats > 0))
       && Number.isFinite(r.tolerance) && r.tolerance >= 0
       && (r.relative === undefined || typeof r.relative === 'boolean'), 'Invalid metric policy');
   }
@@ -41,21 +68,39 @@ function compare(base, current, policy) {
       flag(gaps, a ? 'Missing candidate' : 'Missing baseline');
       continue;
     }
-    if (a.status !== 'PASS' || b.status !== 'PASS') {
-      flag(a.status === 'PASS' && b.status === 'AGENT_FAIL' ? bad : gaps, a.status+' → '+b.status);
+    if (a.length !== b.length) {
+      flag(gaps, 'Unequal repeat counts '+a.length+' → '+b.length);
       continue;
     }
+    const invalid = [...a,...b].filter(row => !['PASS','AGENT_FAIL'].includes(row.status));
+    if (invalid.length) {
+      flag(gaps, [...new Set(invalid.map(row => row.status))].join(', '));
+      continue;
+    }
+    const left = a.filter(row => row.status === 'PASS');
+    const right = b.filter(row => row.status === 'PASS');
+    if (right.length < left.length) {
+      flag(bad, 'AGENT_FAIL '+(a.length-left.length)+'/'+a.length+' → '+(b.length-right.length)+'/'+b.length);
+    }
+    if (!right.length && !left.length) flag(gaps, 'All trials failed on both sides');
     for (const [key,rule] of rules) {
-      const x = a.metrics?.[key], y = b.metrics?.[key];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      if (a.length < (rule.minRepeats ?? 1)) {
+        flag(gaps, key+' needs '+rule.minRepeats+' trials');
+        continue;
+      }
+      const old = left.length && mean(left,key);
+      const next = right.length && mean(right,key);
+      if (old === null || next === null) {
         flag(gaps, key+' missing');
         continue;
       }
+      if (!old || !next) continue;
+      const x = old.value, y = next.value;
       const limit = rule.tolerance * (rule.relative ? Math.abs(x) : 1);
       const loss = rule.direction === 'higher' ? x-y : y-x;
       check(Number.isFinite(limit) && Number.isFinite(loss), 'Numeric overflow');
       const epsilon = 4 * Number.EPSILON * Math.max(Math.abs(x),Math.abs(y),limit);
-      if (loss > limit + epsilon) flag(bad, key+' '+x+' → '+y);
+      if (loss > limit + epsilon) flag(bad, key+' '+old.display+' → '+next.display);
     }
   }
   return {verdict: gaps.size ? 'INCONCLUSIVE' : bad.size ? 'REGRESSION' : 'PASS',
@@ -63,9 +108,9 @@ function compare(base, current, policy) {
 }
 function render(r) {
   const lines = ['## AI Regression Guard · '+r.verdict, '',
-    'Baseline trials **'+r.trials+'** · Regressed **'+r.regressions+'** · Incomplete **'+r.incomplete+'**',''];
+    'Baseline groups **'+r.trials+'** · Regressed **'+r.regressions+'** · Incomplete **'+r.incomplete+'**',''];
   if (r.findings.length) {
-    lines.push('| Trial | Verdict | Detail |','|---|---|---|');
+    lines.push('| Group | Verdict | Detail |','|---|---|---|');
     for (const row of r.findings.slice(0,100)) lines.push('| '+row.join(' | ')+' |');
     if (r.findings.length > 100) lines.push('', 'Showing first 100 of '+r.findings.length+' findings.');
   }
@@ -80,10 +125,7 @@ function main() {
     const paths = process.argv.length > 2 ? process.argv.slice(2) :
       [env.INPUT_BASELINE,env.INPUT_CURRENT,env.INPUT_POLICY];
     check(paths.length === 3 && paths.every(Boolean),'Expected baseline, current and policy paths');
-    const data = paths.map((path,i) => {
-      try { return JSON.parse(fs.readFileSync(path,'utf8')); }
-      catch { throw new Error('Cannot read JSON input '+(i+1)); }
-    });
+    const data = paths.map(require('./json').readJson);
     r = compare(...data);
     summary = render(r);
   } catch (e) {

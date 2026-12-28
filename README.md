@@ -1,24 +1,54 @@
 # AI Regression Guard
 
-Catch a lost citation even when overall citation coverage improves. Compare two saved evaluation reports by trial ID, offline, with Node.js 24 and no dependencies.
+Compare saved evaluation results per question in CI. Runs offline with Node.js 24 and no dependencies, accounts or model calls. The action consumes measurements from your evaluator. It does not judge answer text.
 
-## Try it
+## Why compare individual questions?
 
-Run from the extracted project root.
+In a local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
+
+Try the synthetic example below. Citation coverage rises from 1/3 to 2/3 across three different questions while X01 loses its citation. The guard reports X01 and exits 1.
 
     node --test
     node index.js examples/baseline.json examples/candidate.json examples/policy.json
 
-The synthetic example intentionally exits 1. Citation coverage rises from 1/3 to 2/3 but X01-r1 loses its citation while retrieval still succeeds. Use baseline.json for both inputs to see PASS.
+## Use repeated evaluations
+
+Give each question a stable ID and append a numeric repetition suffix, e.g. X07-r1, X07-r2, X07-r3. By default the guard strips the final -rN and compares arithmetic means per question. For binary values these are success rates. Moving a hit between repetitions cannot cause a regression. A change from 1/3 to 2/3 passes a higher-is-better rule.
+
+For noisy citation measurements use [this policy](examples/repeated-policy.json).
+
+```json
+{
+  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":3}
+}
+```
+
+With three completed runs, 3/3 → 2/3 passes and 3/3 → 1/3 fails. The tolerance is an absolute difference of 50 percentage points. A drop of exactly the tolerance passes. With fewer than three trials the result is INCONCLUSIVE. This rule also allows 1/3 → 0/3. Choose thresholds using repeated unchanged runs before blocking merges. Sampling noise can still trigger alerts. No significance test is performed.
+
+**Migration from the first prototype** · Counts now refer to groups. To keep exact ID pairing, set `"grouping":"trial"` at the top level in both reports. Without suffixes each ID remains a separate group. Do not mix X07 and X07-r1 in one report.
+
+## Convert regrag exception evaluations
+
+To compare two local reports, run
+
+    node regrag.js baseline.json linking-on.json
+    node regrag.js current.json linking-off.json
+    node index.js baseline.json current.json examples/exception-policy.json
+
+For multiple runs pass one complete report per repetition, for example
+
+    node regrag.js repeated.json run1.json run2.json run3.json
+
+The converter expects regrag eval exception reports with a corpus_sha256, distinct utc values and matching case sets within each series. It refuses to overwrite an existing file. For answered questions every expected_exceptions entry must have boolean retrieved and cited flags. Each metric equals 1 only when all expected exceptions meet that criterion. A timeout stays TIMEOUT and other unanswered statuses become INCONCLUSIVE. Other regrag suites need a separate mapping. Verify identical question meanings, expected exceptions and scoring protocols across configurations.
 
 ## GitHub Actions
 
-Copy this directory into .github/actions/ai-regression-guard in a consumer repository. After checkout and evaluation, add this step.
+Before release, pin the action to the reviewed commit SHA. Replace FULL_COMMIT_SHA with the 40-character revision containing this version. Supply a trusted baseline and policy, and generate the candidate separately.
 
 ```yaml
-- name: Compare AI trials
+- name: Compare AI evaluations
   id: guard
-  uses: ./.github/actions/ai-regression-guard
+  uses: JeanneBM/ai-regression-guard@FULL_COMMIT_SHA
   with:
     baseline: eval/baseline.json
     current: eval/current.json
@@ -26,23 +56,19 @@ Copy this directory into .github/actions/ai-regression-guard in a consumer repos
     fail-on-regression: 'true'
 ```
 
-The action writes the job summary and outputs verdict, regressions and incomplete. Counts refer to distinct trial IDs and can overlap. The summary shows at most 100 findings. No API calls or PR comments. Configure a required check to enforce a merge gate. Use a trusted copy of the action, policy and baseline from the base revision for enforcement. The local example assumes trusted inputs. Keep secrets out of trial IDs and metric names because they appear in logs.
+The action writes a job summary with up to 100 findings and outputs verdict, regressions and incomplete. The last two count distinct groups and may overlap. Configure a required check to enforce the gate. Keep sensitive data out of labels and file paths.
 
-## Input contract
+## Other evaluators
 
-See examples/ for complete JSON files. Export your evaluator results into this format first. The action does not score raw answers. Use an identical suite identifier for the same dataset and scoring protocol. Give each repetition a unique stable ID, for example X01-r2. Labels use 1–80 ASCII letters, digits, underscores, dots or hyphens and start with a letter or digit.
+Use the [generic input example](examples/baseline.json) and [policy](examples/policy.json). UTF-8 JSON with or without a BOM is accepted. Use the same suite identifier for the same dataset and protocol. IDs and metric names must start with an ASCII letter or digit and use at most 80 letters, digits, underscores, dots or hyphens. Duplicate IDs are rejected.
 
-PASS means the evaluation completed with usable measurements. Each policy metric must be a finite JSON number on both sides. Use 1 and 0 for binary criteria. Higher means a decrease is adverse, lower means an increase is adverse. Tolerance is absolute unless relative is true, in which case 0.2 allows 20% of the absolute baseline value. A zero baseline allows no adverse relative change. Only listed metrics are compared. Thresholds apply per trial, with a small rounding allowance. Use paired stable repetitions for noisy models. This is a deterministic check, not a significance test.
+PASS means the evaluator completed and supplied finite numeric measurements. A policy maps metric names to a direction (higher or lower), a nonnegative tolerance and optional minRepeats (default 1). Only listed metrics are checked. With relative set to true, a tolerance of 0.2 permits a change of 20% of the absolute baseline mean. A zero baseline permits no adverse relative change.
 
-| Verdict | Exit | Condition |
+| Verdict | Exit | Meaning |
 |---|---|---|
-| PASS | 0 | All paired trials within tolerance |
-| REGRESSION | 1 | Metric loss exceeds tolerance or PASS becomes AGENT_FAIL |
-| INCONCLUSIVE | 2 | Missing or extra trial, missing metric, non-PASS baseline, SETUP_FAIL, TIMEOUT or INCONCLUSIVE |
-| INVALID | 2 | Invalid JSON, invalid policy, duplicate ID, empty baseline or different suite |
+| PASS | 0 | Within tolerance, including a repaired AGENT_FAIL with valid candidate measurements |
+| REGRESSION | 1 | Excess metric loss or an increased count of AGENT_FAIL |
+| INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient trials, missing metric, TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
+| INVALID | 2 | Invalid JSON, schema, policy, duplicate ID, empty baseline or mismatched suite or grouping |
 
-Incomplete comparisons take priority while preserving regression findings. Setting fail-on-regression to false changes only the REGRESSION exit code to 0. An empty candidate against a valid baseline counts as missing trials.
-
-## Development
-
-The bundled workflow runs the tests and exercises the local action in reporting mode. Before a public release, verify the workflow on GitHub, choose a license and confirm Marketplace name availability.
+An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. In comparable groups minRepeats counts attempts including AGENT_FAIL. Metrics use only successful attempts on each side. When one side has no successes, only the change in agent failures can be compared. A reduction in failures can still coincide with worse measured quality. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.

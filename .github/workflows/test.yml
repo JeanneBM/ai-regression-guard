@@ -21,3 +21,4 @@ jobs:
           policy: examples/policy.json
           fail-on-regression: 'false'
       - run: test "${{ steps.demo.outputs.verdict }}" = REGRESSION
+      - run: test "${{ steps.demo.outputs.regressions }}" = 1
