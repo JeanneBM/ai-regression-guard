@@ -23,7 +23,18 @@ For noisy citation measurements use [this policy](examples/repeated-policy.json)
 }
 ```
 
-With three completed runs, 3/3 → 2/3 passes and 3/3 → 1/3 fails. The tolerance is an absolute difference of 50 percentage points. A drop of exactly the tolerance passes. With fewer than three trials the result is INCONCLUSIVE. This rule also allows 1/3 → 0/3. Choose thresholds using repeated unchanged runs before blocking merges. Sampling noise can still trigger alerts. No significance test is performed.
+With three completed runs, 3/3 → 2/3 passes and 3/3 → 1/3 fails. The tolerance is an absolute difference of 50 percentage points. A drop of exactly the tolerance passes. With fewer than three candidate measurements the result is INCONCLUSIVE. Attempts that end in AGENT_FAIL do not count as measurements, so leave a margin, for example five attempts with minRepeats 3. This rule also allows 1/3 → 0/3. Choose thresholds using repeated unchanged runs before blocking merges. Sampling noise can still trigger alerts. No significance test is performed.
+
+Agents that sometimes fail need a tolerance too. By default any increase in AGENT_FAIL is a regression. The reserved policy key AGENT_FAIL sets the allowed increase in the share of failed attempts, from 0 to 1.
+
+```json
+{
+  "AGENT_FAIL": {"tolerance":0.2},
+  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":3}
+}
+```
+
+With five attempts this accepts one extra failure and rejects two.
 
 **Migration from the first prototype** · Counts now refer to groups. To keep exact ID pairing, set `"grouping":"trial"` at the top level in both reports. Without suffixes each ID remains a separate group. Do not mix X07 and X07-r1 in one report.
 
@@ -39,7 +50,7 @@ For multiple runs pass one complete report per repetition, for example
 
     node regrag.js repeated.json run1.json run2.json run3.json
 
-The converter expects regrag eval exception reports with a corpus_sha256, distinct utc values and matching case sets within each series. It refuses to overwrite an existing file. For answered questions every expected_exceptions entry must have boolean retrieved and cited flags. Each metric equals 1 only when all expected exceptions meet that criterion. A timeout stays TIMEOUT and other unanswered statuses become INCONCLUSIVE. Other regrag suites need a separate mapping. Verify identical question meanings, expected exceptions and scoring protocols across configurations.
+The converter expects regrag eval exception reports with a corpus_sha256, distinct utc values and matching case sets within each series. It refuses to overwrite an existing file. For completed questions every expected_exceptions entry must have boolean retrieved and cited flags. exception_retrieved and exception_cited equal 1 only when all expected exceptions meet that criterion. The answered metric is 0 when regrag returns insufficient_evidence or review_required, because the reader received no answer. Losing an answer is therefore a REGRESSION. A timeout stays TIMEOUT and errors or other statuses become INCONCLUSIVE. Reports converted before the answered metric existed must be converted again. Other regrag suites need a separate mapping. Verify identical question meanings, expected exceptions and scoring protocols across configurations.
 
 ## GitHub Actions
 
@@ -62,13 +73,17 @@ The action writes a job summary with up to 100 findings and outputs verdict, reg
 
 Use the [generic input example](examples/baseline.json) and [policy](examples/policy.json). UTF-8 JSON with or without a BOM is accepted. Use the same suite identifier for the same dataset and protocol. IDs and metric names must start with an ASCII letter or digit and use at most 80 letters, digits, underscores, dots or hyphens. Duplicate IDs are rejected.
 
-PASS means the evaluator completed and supplied finite numeric measurements. A policy maps metric names to a direction (higher or lower), a nonnegative tolerance and optional minRepeats (default 1). Only listed metrics are checked. With relative set to true, a tolerance of 0.2 permits a change of 20% of the absolute baseline mean. A zero baseline permits no adverse relative change.
+PASS means the evaluator completed and supplied finite numeric measurements. A policy maps metric names to a direction (higher or lower), a nonnegative tolerance and optional minRepeats (default 1). Only listed metrics are checked and at least one is required. AGENT_FAIL is reserved for the failure tolerance. With relative set to true, a tolerance of 0.2 permits a change of 20% of the absolute baseline mean. A zero baseline permits no adverse relative change.
 
 | Verdict | Exit | Meaning |
 |---|---|---|
 | PASS | 0 | Within tolerance, including a repaired AGENT_FAIL with valid candidate measurements |
-| REGRESSION | 1 | Excess metric loss or an increased count of AGENT_FAIL |
-| INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient trials, missing metric, TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
+| REGRESSION | 1 | Excess metric loss or an increase in AGENT_FAIL above its tolerance |
+| INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient candidate measurements, missing metric, TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
 | INVALID | 2 | Invalid JSON, schema, policy, duplicate ID, empty baseline or mismatched suite or grouping |
 
-An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. In comparable groups minRepeats counts attempts including AGENT_FAIL. Metrics use only successful attempts on each side. When one side has no successes, only the change in agent failures can be compared. A reduction in failures can still coincide with worse measured quality. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
+An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. If the candidate meets minRepeats and the baseline does not because its attempts failed, this is a repair: the metric is not compared and the group can pass. The repaired answers can still be poor, so refresh the baseline afterwards. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
+
+## License
+
+[MIT](LICENSE)

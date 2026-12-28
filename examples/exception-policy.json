@@ -1,4 +1,5 @@
 {
+  "answered": {"direction":"higher","tolerance":0},
   "exception_retrieved": {"direction":"higher","tolerance":0},
   "exception_cited": {"direction":"higher","tolerance":0}
 }

@@ -2,6 +2,9 @@
 const fs = require('node:fs');
 const {readJson} = require('./json');
 
+// Completed runs. In the last two the reader received no answer.
+const COMPLETED = ['answered','insufficient_evidence','review_required'];
+
 function convert(reports) {
   const corpus = reports[0]?.corpus_sha256;
   if (!/^[a-f0-9]{64}$/.test(corpus ?? '')) throw new Error('Expected corpus_sha256');
@@ -19,15 +22,17 @@ function convert(reports) {
         throw new Error('Invalid or repeated regrag case ID');
       ids.add(item.id);
       const row = {id:item.id+'-r'+(i+1),status:'INCONCLUSIVE'};
-      if (item.status === 'answered') {
+      if (COMPLETED.includes(item.status)) {
+        const answered = item.status === 'answered';
         const expected = item.expected_exceptions;
         if (!Array.isArray(expected) || !expected.length ||
             !expected.every(e => typeof e?.retrieved === 'boolean' && typeof e.cited === 'boolean'))
           throw new Error('Missing exception evidence for '+item.id);
         row.status = 'PASS';
         row.metrics = {
+          answered: Number(answered),
           exception_retrieved: Number(expected.every(e => e.retrieved)),
-          exception_cited: Number(expected.every(e => e.cited))
+          exception_cited: Number(answered && expected.every(e => e.cited))
         };
       } else if (item.status === 'timeout') row.status = 'TIMEOUT';
       cases.push(row);
