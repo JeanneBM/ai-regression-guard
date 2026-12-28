@@ -12,7 +12,7 @@ function run(change, rules=policy) {
 test('improved mean hides lost citation',()=>{
   const result = compare(base,candidate,policy);
   assert.equal(result.verdict,'REGRESSION');
-  assert.equal(result.findings[0][0],'X01-r1');
+  assert.equal(result.findings[0][0],'X01');
 });
 test('order independent',()=>assert.equal(run((_,b)=>b.cases.reverse()).verdict,'PASS'));
 for (const status of ['TIMEOUT','INCONCLUSIVE','SETUP_FAIL','AGENT_FAIL'])
