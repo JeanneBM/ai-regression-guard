@@ -1,0 +1,28 @@
+name: AI Regression Guard
+description: Detect per-case AI evaluation regressions and missing trials in two saved JSON reports.
+branding:
+  icon: activity
+  color: purple
+inputs:
+  baseline:
+    description: Trusted baseline JSON path
+    required: true
+  current:
+    description: Candidate JSON path
+    required: true
+  policy:
+    description: Trusted metric rules JSON path
+    required: true
+  fail-on-regression:
+    description: Fail on regression (incomplete runs always fail)
+    default: 'true'
+outputs:
+  verdict:
+    description: PASS, REGRESSION, INCONCLUSIVE or INVALID
+  regressions:
+    description: Number of distinct regressed trials
+  incomplete:
+    description: Number of distinct incomparable trials
+runs:
+  using: node24
+  main: index.js

@@ -1,0 +1,32 @@
+{
+  "suite": "exceptions-v1",
+  "cases": [
+    {
+      "id": "X01-r1",
+      "status": "PASS",
+      "metrics": {
+        "exception_retrieved": 1,
+        "exception_cited": 0,
+        "cost_usd": 0.01
+      }
+    },
+    {
+      "id": "X02-r1",
+      "status": "PASS",
+      "metrics": {
+        "exception_retrieved": 1,
+        "exception_cited": 1,
+        "cost_usd": 0.01
+      }
+    },
+    {
+      "id": "X03-r1",
+      "status": "PASS",
+      "metrics": {
+        "exception_retrieved": 1,
+        "exception_cited": 1,
+        "cost_usd": 0.01
+      }
+    }
+  ]
+}

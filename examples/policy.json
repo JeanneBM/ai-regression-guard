@@ -1,0 +1,5 @@
+{
+  "exception_retrieved": {"direction":"higher","tolerance":0},
+  "exception_cited": {"direction":"higher","tolerance":0},
+  "cost_usd": {"direction":"lower","tolerance":0.2,"relative":true}
+}
