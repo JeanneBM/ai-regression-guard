@@ -60,7 +60,10 @@ function compare(base, current, policy) {
   check(rules.length, 'Policy lists no metrics');
   for (const [name,r] of rules) {
     check(label(name) && object(r) && ['higher','lower'].includes(r.direction)
-      && Object.keys(r).every(k => ['direction','tolerance','relative','minRepeats'].includes(k))
+      && Object.keys(r).every(k => ['direction','tolerance','relative','minRepeats','minValue','maxValue'].includes(k))
+      && (r.minValue === undefined || Number.isFinite(r.minValue))
+      && (r.maxValue === undefined || Number.isFinite(r.maxValue))
+      && (r.minValue === undefined || r.maxValue === undefined || r.minValue <= r.maxValue)
       && (r.minRepeats === undefined || (Number.isSafeInteger(r.minRepeats) && r.minRepeats > 0))
       && Number.isFinite(r.tolerance) && r.tolerance >= 0
       && (r.relative === undefined || typeof r.relative === 'boolean'), 'Invalid metric policy');
@@ -108,6 +111,16 @@ function compare(base, current, policy) {
       // a repair, with too little baseline evidence to compare this metric.
       const old = left.length >= min && mean(left,key);
       const next = mean(right,key);
+      // Candidate limits also apply when a repaired baseline has too few measurements.
+      if (next !== null) {
+        for (const bound of ['minValue','maxValue']) {
+          const threshold = rule[bound];
+          if (threshold === undefined) continue;
+          const margin = 4 * Number.EPSILON * Math.max(Math.abs(next.value),Math.abs(threshold));
+          const excess = bound === 'minValue' ? threshold-next.value : next.value-threshold;
+          if (excess > margin) flag(bad, key+' '+next.display+' violates '+bound+' '+threshold);
+        }
+      }
       if (old === null || next === null) {
         flag(gaps, key+' missing');
         continue;
