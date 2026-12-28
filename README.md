@@ -49,7 +49,7 @@ A repaired agent can complete every trial and still give poor answers. Add optio
 }
 ```
 
-Binary thresholds move in steps. A floor of 0.7 requires 3/3 because 2/3 is below 0.7. The example above accepts 6/10 and rejects 5/10. With fewer than ten candidate measurements the citation floor is skipped and the usual insufficient-evidence and failure rules apply. If the candidate has ten measurements and the baseline has only nine due to an agent failure, the floor still applies to the candidate.
+Binary thresholds move in steps. With three measurements a floor of 0.7 requires 3/3, because 2/3 is below 0.7. The example above accepts 6/10 and rejects 5/10. With fewer than ten candidate measurements the citation floor is skipped and the usual insufficient-evidence and failure rules apply. If the candidate has ten measurements and the baseline has only nine due to an agent failure, the floor still applies to the candidate.
 
 An absolute limit can block an unchanged run. When both sides have enough evidence and violate the same bound, the report adds a note such as `exception_cited 5/10 violates minValue 0.6 (baseline also violated this limit at 5/10)`. The verdict remains REGRESSION and the exit code is unchanged. For change-only checks, omit the absolute bounds. Bounds must be finite numbers with minValue ≤ maxValue. One group counts once even if multiple rules fail.
 
@@ -119,12 +119,12 @@ The converter expects regrag eval exception reports with a corpus_sha256, distin
 
 ## GitHub Actions
 
-Before release, pin the action to the reviewed commit SHA. Replace FULL_COMMIT_SHA with the 40-character revision containing this version. Supply a trusted baseline and policy, and generate the candidate separately.
+Use `@v1` for compatible updates. For an enforced gate, pin the full commit SHA of a release you reviewed, because tags can move. Supply a trusted baseline and policy, and generate the candidate separately.
 
 ```yaml
 - name: Compare AI evaluations
   id: guard
-  uses: JeanneBM/ai-regression-guard@FULL_COMMIT_SHA
+  uses: JeanneBM/ai-regression-guard@v1
   with:
     baseline: eval/baseline.json
     current: eval/current.json
