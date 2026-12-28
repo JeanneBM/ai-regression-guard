@@ -1,4 +1,4 @@
 {
-  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":3,"minValue":0.7},
+  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":10,"minValue":0.6},
   "cost_usd": {"direction":"lower","relative":true,"tolerance":0.2,"maxValue":0.02}
 }

@@ -40,16 +40,18 @@ With five attempts this accepts one extra failure and rejects two.
 
 ## Set absolute quality and cost limits
 
-A repaired agent can complete every trial and still give poor answers. Add optional inclusive limits to the **candidate mean per question**. The [bounded policy](examples/bounded-policy.json) requires at least 70% citation coverage and caps mean cost at USD 0.02. Relative tolerance affects only the comparison with the baseline. Both bounds always use the metric's original units.
+A repaired agent can complete every trial and still give poor answers. Add optional inclusive limits to the **candidate mean per question**. The [bounded policy](examples/bounded-policy.json) requires at least 60% citation coverage over ten or more completed measurements and caps mean cost at USD 0.02. Relative tolerance affects only the comparison with the baseline. Both bounds always use the metric's original units.
 
 ```json
 {
-  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":3,"minValue":0.7},
+  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":10,"minValue":0.6},
   "cost_usd": {"direction":"lower","relative":true,"tolerance":0.2,"maxValue":0.02}
 }
 ```
 
-With a baseline of two hits and one AGENT_FAIL, the baseline has fewer than three citation measurements. Three completed candidate misses now fail the floor even though the agent recovered. With only two candidate measurements the floor is not evaluated. The usual insufficient-evidence and failure rules still apply. Bounds must be finite numbers with minValue ≤ maxValue. One group counts once even if multiple rules fail.
+Binary thresholds move in steps. A floor of 0.7 requires 3/3 because 2/3 is below 0.7. The example above accepts 6/10 and rejects 5/10. With fewer than ten candidate measurements the citation floor is skipped and the usual insufficient-evidence and failure rules apply. If the candidate has ten measurements and the baseline has only nine due to an agent failure, the floor still applies to the candidate.
+
+An absolute limit can block an unchanged run. When both sides have enough evidence and violate the same bound, the report adds a note such as `exception_cited 5/10 violates minValue 0.6 (baseline also violated this limit at 5/10)`. The verdict remains REGRESSION and the exit code is unchanged. For change-only checks, omit the absolute bounds. Bounds must be finite numbers with minValue ≤ maxValue. One group counts once even if multiple rules fail.
 
 ## Calibrate before blocking merges
 
@@ -57,7 +59,7 @@ Run `node calibrate.js` to enumerate all pairs of binary hit counts through the 
 
 ### A drop from 90% to 40%
 
-Both configurations use absolute tolerance 0.5. The true drop is exactly on the allowed boundary, so the difference rule alone can miss it. Unchanged runs use 90% on both sides.
+All three configurations use absolute tolerance 0.5. The true drop is exactly on the allowed boundary, so the difference rule alone can miss it. Unchanged runs use 90% on both sides.
 
 **Difference rule only** · `node calibrate.js`
 
@@ -67,6 +69,15 @@ Both configurations use absolute tolerance 0.5. The true drop is exactly on the 
 | 5 | 0.521% | 4.090% | 51.925% |
 | 10 | 0.005% | 0.044% | 40.399% |
 | 20 | &lt;0.001% | &lt;0.001% | 43.193% |
+
+**Example citation rule with a 60% floor** · `node calibrate.js --min-value 0.6 --repeats 10,20`
+
+| Repeats per side | Unchanged, one question | Unchanged, any of 8 | Detection, one changed question |
+|---:|---:|---:|---:|
+| 10 | 0.163% | 1.300% | 83.376% |
+| 20 | 0.006% | 0.048% | 94.347% |
+
+At ten completed repeats the chance of an alarm across eight unchanged questions is 1.300%. Detection on the changed question is 83.376%. This calculation isolates citation coverage and excludes the separate cost rule.
 
 **With a 70% floor** · `node calibrate.js --min-value 0.7`
 

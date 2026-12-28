@@ -116,9 +116,16 @@ function compare(base, current, policy) {
         for (const bound of ['minValue','maxValue']) {
           const threshold = rule[bound];
           if (threshold === undefined) continue;
-          const margin = 4 * Number.EPSILON * Math.max(Math.abs(next.value),Math.abs(threshold));
-          const excess = bound === 'minValue' ? threshold-next.value : next.value-threshold;
-          if (excess > margin) flag(bad, key+' '+next.display+' violates '+bound+' '+threshold);
+          const violates = value => {
+            const margin = 4 * Number.EPSILON * Math.max(Math.abs(value),Math.abs(threshold));
+            const excess = bound === 'minValue' ? threshold-value : value-threshold;
+            return excess > margin;
+          };
+          if (violates(next.value)) {
+            const note = old && violates(old.value)
+              ? ' (baseline also violated this limit at '+old.display+')' : '';
+            flag(bad, key+' '+next.display+' violates '+bound+' '+threshold+note);
+          }
         }
       }
       if (old === null || next === null) {

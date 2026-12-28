@@ -56,3 +56,29 @@ test('published calibration tables match the engine',()=>{
   for (const args of [[],['--min-value','0.7'],['--baseline','0.3333333333333333','--candidate','0.05']])
     assert.ok(readme.includes(table(args)));
 });
+test('unchanged violations retain the verdict and identify the baseline',()=>{
+  const values=[1,1,0];
+  const r=check(values,values,{minValue:0.7});
+  assert.equal(r.verdict,'REGRESSION');
+  assert.equal(r.regressions,1);
+  assert.match(require('./index').render(r),/baseline also violated this limit at 2\/3/);
+  const cost=check([4],[3],{direction:'lower',maxValue:2});
+  assert.match(cost.findings[0][2],/baseline also violated this limit at 4/);
+});
+test('no prior violation claim for compliant, opposite or undersampled baseline',()=>{
+  for (const before of [[0.6,0.6],[1,1],[0,null]]) {
+    const r=check(before,[0,0],{minValue:0.6,maxValue:0.9,minRepeats:2});
+    assert.equal(r.verdict,'REGRESSION');
+    assert.doesNotMatch(JSON.stringify(r.findings),/baseline also/);
+  }
+});
+test('example citation floor matches documentation and calibration',()=>{
+  const rule=require('./examples/bounded-policy.json').exception_cited;
+  const hits=(n,k)=>Array.from({length:n},(_,i)=>Number(i<k));
+  assert.equal(check(hits(9,9),hits(9,9),rule).verdict,'INCONCLUSIVE');
+  assert.equal(check(hits(10,10),hits(10,6),rule).verdict,'PASS');
+  assert.equal(check(hits(10,10),hits(10,5),rule).verdict,'REGRESSION');
+  const readme=fs.readFileSync(path.join(__dirname,'README.md'),'utf8');
+  assert.ok(readme.includes(fs.readFileSync(path.join(__dirname,'examples/bounded-policy.json'),'utf8').trim()));
+  assert.ok(readme.includes(table(['--min-value',String(rule.minValue),'--repeats',rule.minRepeats+',20'])));
+});
