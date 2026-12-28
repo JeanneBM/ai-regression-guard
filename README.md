@@ -38,6 +38,60 @@ With five attempts this accepts one extra failure and rejects two.
 
 **Migration from the first prototype** · Counts now refer to groups. To keep exact ID pairing, set `"grouping":"trial"` at the top level in both reports. Without suffixes each ID remains a separate group. Do not mix X07 and X07-r1 in one report.
 
+## Set absolute quality and cost limits
+
+A repaired agent can complete every trial and still give poor answers. Add optional inclusive limits to the **candidate mean per question**. The [bounded policy](examples/bounded-policy.json) requires at least 70% citation coverage and caps mean cost at USD 0.02. Relative tolerance affects only the comparison with the baseline. Both bounds always use the metric's original units.
+
+```json
+{
+  "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":3,"minValue":0.7},
+  "cost_usd": {"direction":"lower","relative":true,"tolerance":0.2,"maxValue":0.02}
+}
+```
+
+With a baseline of two hits and one AGENT_FAIL, the baseline has fewer than three citation measurements. Three completed candidate misses now fail the floor even though the agent recovered. With only two candidate measurements the floor is not evaluated. The usual insufficient-evidence and failure rules still apply. Bounds must be finite numbers with minValue ≤ maxValue. One group counts once even if multiple rules fail.
+
+## Calibrate before blocking merges
+
+Run `node calibrate.js` to enumerate all pairs of binary hit counts through the actual comparison code. The tables use independent binomial probabilities, without random sampling or model calls. Each side is freshly sampled. Each question has one higher-is-better metric, equal numbers of completed attempts and no infrastructure or agent failures. The suite column assumes eight independent questions with identical unchanged success probabilities. Detection counts only an alarm on the changed question.
+
+### A drop from 90% to 40%
+
+Both configurations use absolute tolerance 0.5. The true drop is exactly on the allowed boundary, so the difference rule alone can miss it. Unchanged runs use 90% on both sides.
+
+**Difference rule only** · `node calibrate.js`
+
+| Repeats per side | Unchanged, one question | Unchanged, any of 8 | Detection, one changed question |
+|---:|---:|---:|---:|
+| 3 | 2.065% | 15.378% | 52.488% |
+| 5 | 0.521% | 4.090% | 51.925% |
+| 10 | 0.005% | 0.044% | 40.399% |
+| 20 | &lt;0.001% | &lt;0.001% | 43.193% |
+
+**With a 70% floor** · `node calibrate.js --min-value 0.7`
+
+| Repeats per side | Unchanged, one question | Unchanged, any of 8 | Detection, one changed question |
+|---:|---:|---:|---:|
+| 3 | 27.100% | 92.023% | 93.600% |
+| 5 | 8.146% | 49.326% | 91.296% |
+| 10 | 1.280% | 9.789% | 94.524% |
+| 20 | 0.239% | 1.893% | 99.353% |
+
+At ten repeats the floor raises detection from 40.399% to 94.524% and the unchanged suite alarm rate from 0.044% to 9.789%. In this scenario twenty repeats with the floor keep the suite alarm rate below 2% while detecting over 99% of drops. These are model-based estimates. Check repeated unchanged runs from your own system, especially if questions share failure modes or you reuse a fixed baseline.
+
+### A noisier question
+
+`node calibrate.js --baseline 0.3333333333333333 --candidate 0.05 --questions 8 --repeats 3,5,10,20 --tolerance 0.5`
+
+| Repeats per side | Unchanged, one question | Unchanged, any of 8 | Detection, one changed question |
+|---:|---:|---:|---:|
+| 3 | 9.328% | 54.313% | 22.730% |
+| 5 | 4.390% | 30.170% | 17.170% |
+| 10 | 0.379% | 2.994% | 5.230% |
+| 20 | 0.016% | 0.128% | 1.915% |
+
+Here the drop from one third to 5% is smaller than the allowed 0.5. More repeats reduce both false alarms and detection. Lower the tolerance if this loss matters. The CLI accepts 1–100 repeats per side and optional `--min-value` and `--max-value`. With bounds, an unchanged system that violates an absolute requirement can legitimately trigger an alarm.
+
 ## Convert regrag exception evaluations
 
 To compare two local reports, run
@@ -78,11 +132,11 @@ PASS means the evaluator completed and supplied finite numeric measurements. A p
 | Verdict | Exit | Meaning |
 |---|---|---|
 | PASS | 0 | Within tolerance, including a repaired AGENT_FAIL with valid candidate measurements |
-| REGRESSION | 1 | Excess metric loss or an increase in AGENT_FAIL above its tolerance |
+| REGRESSION | 1 | Absolute bound violation, excess metric loss or an increase in AGENT_FAIL above its tolerance |
 | INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient candidate measurements, missing metric, TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
 | INVALID | 2 | Invalid JSON, schema, policy, duplicate ID, empty baseline or mismatched suite or grouping |
 
-An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. If the candidate meets minRepeats and the baseline does not because its attempts failed, this is a repair: the metric is not compared and the group can pass. The repaired answers can still be poor, so refresh the baseline afterwards. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
+An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. If the candidate meets minRepeats and the baseline does not because its attempts failed, this is a repair: the baseline comparison is skipped but candidate bounds still apply. The repaired answers can still be poor, so refresh the baseline afterwards. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
 
 ## License
 
