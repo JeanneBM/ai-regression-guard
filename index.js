@@ -45,11 +45,19 @@ function mean(rows, key) {
 }
 function compare(base, current, policy) {
   const grouping = base.grouping ?? 'question';
-  check(['question','trial'].includes(grouping) && grouping === (current.grouping ?? 'question'), 'Invalid or mismatched grouping');
+  const nextGrouping = current.grouping ?? 'question';
+  check([grouping,nextGrouping].every(g => ['question','trial'].includes(g)), 'Invalid grouping');
+  check(grouping === nextGrouping, 'Mismatched grouping: baseline '+grouping+', current '+nextGrouping);
   const before = group(index(base),grouping), after = group(index(current),grouping);
-  check(before.size && base.suite === current.suite, 'Empty baseline or mismatched suite');
+  check(before.size, 'Empty baseline');
+  check(base.suite === current.suite, 'Mismatched suite: baseline '+base.suite+', current '+current.suite);
   check(object(policy) && Object.keys(policy).length, 'Empty policy');
-  const rules = Object.entries(policy);
+  // AGENT_FAIL is reserved: it limits the share of failed attempts, not a metric.
+  const {AGENT_FAIL: failRule = {tolerance:0}, ...metricRules} = policy;
+  check(object(failRule) && Object.keys(failRule).every(k => k === 'tolerance')
+    && Number.isFinite(failRule.tolerance) && failRule.tolerance >= 0 && failRule.tolerance <= 1, 'Invalid AGENT_FAIL policy');
+  const rules = Object.entries(metricRules);
+  check(rules.length, 'Policy lists no metrics');
   for (const [name,r] of rules) {
     check(label(name) && object(r) && ['higher','lower'].includes(r.direction)
       && Object.keys(r).every(k => ['direction','tolerance','relative','minRepeats'].includes(k))
@@ -79,22 +87,32 @@ function compare(base, current, policy) {
     }
     const left = a.filter(row => row.status === 'PASS');
     const right = b.filter(row => row.status === 'PASS');
-    if (right.length < left.length) {
+    const extraFailures = (left.length-right.length) / a.length;
+    const failing = extraFailures > failRule.tolerance + 4 * Number.EPSILON;
+    if (failing) {
       flag(bad, 'AGENT_FAIL '+(a.length-left.length)+'/'+a.length+' → '+(b.length-right.length)+'/'+b.length);
     }
-    if (!right.length && !left.length) flag(gaps, 'All trials failed on both sides');
+    if (!right.length && !left.length) {
+      flag(gaps, 'All trials failed on both sides');
+      continue;
+    }
     for (const [key,rule] of rules) {
-      if (a.length < (rule.minRepeats ?? 1)) {
-        flag(gaps, key+' needs '+rule.minRepeats+' trials');
+      // Failed attempts carry no measurement, so they cannot satisfy minRepeats.
+      const min = rule.minRepeats ?? 1;
+      if (right.length < min) {
+        // An excess of failures already explains the shortage and stays a REGRESSION.
+        if (!failing) flag(gaps, key+' needs '+min+' measurements, candidate has '+right.length);
         continue;
       }
-      const old = left.length && mean(left,key);
-      const next = right.length && mean(right,key);
+      // Here the candidate recovered enough attempts that the baseline had lost:
+      // a repair, with too little baseline evidence to compare this metric.
+      const old = left.length >= min && mean(left,key);
+      const next = mean(right,key);
       if (old === null || next === null) {
         flag(gaps, key+' missing');
         continue;
       }
-      if (!old || !next) continue;
+      if (!old) continue;
       const x = old.value, y = next.value;
       const limit = rule.tolerance * (rule.relative ? Math.abs(x) : 1);
       const loss = rule.direction === 'higher' ? x-y : y-x;
