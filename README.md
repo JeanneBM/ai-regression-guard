@@ -83,3 +83,7 @@ PASS means the evaluator completed and supplied finite numeric measurements. A p
 | INVALID | 2 | Invalid JSON, schema, policy, duplicate ID, empty baseline or mismatched suite or grouping |
 
 An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. If the candidate meets minRepeats and the baseline does not because its attempts failed, this is a repair: the metric is not compared and the group can pass. The repaired answers can still be poor, so refresh the baseline afterwards. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
+
+## License
+
+[MIT](LICENSE)
