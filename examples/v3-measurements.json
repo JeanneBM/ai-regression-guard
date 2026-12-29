@@ -1,0 +1,102 @@
+{
+  "policies": {
+    "changeOnly": {
+      "exception_cited": {
+        "direction": "higher",
+        "tolerance": 0,
+        "minRepeats": 3
+      }
+    },
+    "withFloor": {
+      "exception_cited": {
+        "direction": "higher",
+        "tolerance": 0,
+        "minRepeats": 3,
+        "minValue": 0.6
+      }
+    }
+  },
+  "columns": [
+    "id",
+    "repeat",
+    "status",
+    "retrieved",
+    "cited",
+    "cited_units",
+    "required_units"
+  ],
+  "series": [
+    {
+      "utc": "2026-12-14T19:15:36.281600+00:00",
+      "corpus_sha256": "fa20f46b851811a2345b6a487e82fccc3f5fb617e7255f783b4f7ba4662ff2d7",
+      "plan_sha256": "7ee05531675670de5192603db537f1ddd67e7fb5ac41ca846b5d967b6074fdfd",
+      "results_sha256": "3a74fcf2e5ad380c1aaf290a35f9d352a049735467d0a9228de4eae261f71dd7",
+      "commit": "8329e4445a91ca3f6a199a8a8ec70aa979d1c347",
+      "model": "gpt-4.1-mini",
+      "model_version": "2025-04-14",
+      "archive_sha256": "fc97ded19c58a67bace3cd78b4471e014fff9edb40c43aa3ee06dfb6819486cd",
+      "rows": [
+        ["X01", 1, "answered", true, true, 1, 1],
+        ["X02", 1, "answered", true, true, 1, 1],
+        ["X03", 1, "answered", true, false, 4, 5],
+        ["X04", 1, "answered", true, true, 1, 1],
+        ["X05", 1, "answered", true, true, 1, 1],
+        ["X06", 1, "answered", true, true, 4, 4],
+        ["X07", 1, "answered", true, false, 0, 8],
+        ["X08", 1, "answered", true, true, 1, 1],
+        ["X01", 2, "answered", true, true, 1, 1],
+        ["X02", 2, "answered", true, true, 1, 1],
+        ["X03", 2, "answered", true, true, 5, 5],
+        ["X04", 2, "answered", true, true, 1, 1],
+        ["X05", 2, "answered", true, true, 1, 1],
+        ["X06", 2, "answered", true, true, 4, 4],
+        ["X07", 2, "answered", true, false, 1, 8],
+        ["X08", 2, "answered", true, true, 1, 1],
+        ["X01", 3, "answered", true, true, 1, 1],
+        ["X02", 3, "answered", true, true, 1, 1],
+        ["X03", 3, "answered", true, true, 5, 5],
+        ["X04", 3, "answered", true, true, 1, 1],
+        ["X05", 3, "answered", true, true, 1, 1],
+        ["X06", 3, "answered", true, true, 4, 4],
+        ["X07", 3, "answered", true, false, 1, 8],
+        ["X08", 3, "answered", true, true, 1, 1]
+      ]
+    },
+    {
+      "utc": "2026-12-15T10:51:45.407181+00:00",
+      "corpus_sha256": "fa20f46b851811a2345b6a487e82fccc3f5fb617e7255f783b4f7ba4662ff2d7",
+      "plan_sha256": "7ee05531675670de5192603db537f1ddd67e7fb5ac41ca846b5d967b6074fdfd",
+      "results_sha256": "c6990b5b1fb0c90c078ce3e8982a512c21c81d6de9128f346ecb860b359b30ab",
+      "commit": "602a3d0f4369cf5891b15f87c8209b2e40ea8877",
+      "model": "gpt-4.1-mini",
+      "model_version": "2025-04-14",
+      "archive_sha256": "6d58940fde0fa851817df1eb30528876d965a20c3f79db6a20b9219550cb50d9",
+      "rows": [
+        ["X01", 1, "answered", true, true, 1, 1],
+        ["X02", 1, "answered", true, true, 1, 1],
+        ["X03", 1, "answered", true, true, 5, 5],
+        ["X04", 1, "answered", true, true, 1, 1],
+        ["X05", 1, "answered", true, true, 1, 1],
+        ["X06", 1, "answered", true, true, 4, 4],
+        ["X07", 1, "answered", true, false, 0, 8],
+        ["X08", 1, "answered", true, true, 1, 1],
+        ["X01", 2, "answered", true, true, 1, 1],
+        ["X02", 2, "answered", true, true, 1, 1],
+        ["X03", 2, "answered", true, true, 5, 5],
+        ["X04", 2, "answered", true, true, 1, 1],
+        ["X05", 2, "answered", true, true, 1, 1],
+        ["X06", 2, "answered", true, true, 4, 4],
+        ["X07", 2, "answered", true, false, 0, 8],
+        ["X08", 2, "answered", true, true, 1, 1],
+        ["X01", 3, "answered", true, true, 1, 1],
+        ["X02", 3, "answered", true, true, 1, 1],
+        ["X03", 3, "answered", true, true, 5, 5],
+        ["X04", 3, "answered", true, true, 1, 1],
+        ["X05", 3, "answered", true, true, 1, 1],
+        ["X06", 3, "answered", true, true, 4, 4],
+        ["X07", 3, "answered", true, false, 1, 8],
+        ["X08", 3, "answered", true, true, 1, 1]
+      ]
+    }
+  ]
+}
