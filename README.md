@@ -1,17 +1,48 @@
 # AI Regression Guard
 
-Compare saved evaluation results per question in CI. Runs offline with Node.js 24 and no dependencies, accounts or model calls. The action consumes measurements from your evaluator. It does not judge answer text.
+**Catch regressions on individual questions before merging a change to your AI system.** AI Regression Guard compares two saved JSON evaluation reports and shows reviewers which questions crossed a quality, reliability or cost threshold. It runs offline on Node.js 24 with no external dependencies or model calls.
 
-## Why compare individual questions?
+## Why run this check in CI?
 
-In a local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
+Imagine a pull request that shortens a RAG assistant’s prompt. Two answers now include the required citation, but a third drops the citation for a legal exception. A check that only asks whether overall coverage improved would pass this change.
 
-[See the public demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/pull/30) and its [intentionally failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542). On synthetic data, total citations rise from 3/9 to 6/9, but X01 falls from 3/3 to 0/3. The action flags exactly one regression.
+The [synthetic demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/pull/30) illustrates that trade-off with three attempts per question.
 
-Try the synthetic example below. Citation coverage rises from 1/3 to 2/3 across three different questions while X01 loses its citation. The guard reports X01 and exits 1.
+| Required citation present | Baseline | Candidate | Change |
+|---|---:|---:|---|
+| X01 | 3/3 | 0/3 | Lost on every attempt |
+| X02 | 0/3 | 3/3 | Gained |
+| X03 | 0/3 | 3/3 | Gained |
+| **Overall** | **3/9** | **6/9** | **Coverage doubled** |
+
+The [failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542) reports **X01 · exception_cited 3/3 → 0/3**. The reviewer can inspect X01 immediately. Did retrieval still return the exception? If so, did the answer cite it? Those questions help the team decide what to fix before shipping.
+
+## Where it fits in your pipeline
+
+1. **Evaluate the proposed change.** Run the same questions and scoring rules used for the trusted baseline. Your evaluator reads the answers and records metrics such as citation coverage and cost.
+2. **Compare reports on every pull request.** Add the [GitHub Actions step](#github-actions) after evaluation. Keep the approved baseline and policy outside the proposed change’s control. Reviewers get the same thresholds and a list of affected questions on every run.
+3. **Decide whether to ship.** Require the check for merges or make deployment depend on its success. With default settings, a regression fails the job. An INCONCLUSIVE or INVALID verdict also fails the job, even with `fail-on-regression: false`.
+
+**What to do when the check fails**
+
+| Verdict | Next step |
+|---|---|
+| REGRESSION | Inspect the flagged answers, retrieved sources or costs. Fix the change or explicitly review the trade-off before updating the baseline. |
+| INCONCLUSIVE | Check for missing questions, timeouts or too few completed attempts. Restore sufficient evidence and rerun. |
+| INVALID | Correct the input files, suite identifiers or policy before comparing again. |
+
+Guard can only detect changes your evaluator measures. A citation score alone cannot establish that the answer interpreted the exception correctly. To track completeness, have the evaluator score each required element and include those metrics in the policy. Guard identifies where scores changed. Diagnosing the cause requires the underlying answers and traces.
+
+Before making the check mandatory, [calibrate tolerances](#calibrate-before-blocking-merges) on repeated runs of an unchanged system. Model outputs can vary even when the code stays the same.
+
+## Try it locally
+
+The bundled example uses one attempt per question. Overall citation coverage rises from 1/3 to 2/3. Expect one regression on X01 and exit code 1.
 
     node --test
     node index.js examples/baseline.json examples/candidate.json examples/policy.json
+
+In a separate local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
 
 ## Use repeated evaluations
 
@@ -143,12 +174,12 @@ The converter expects regrag eval exception reports with a corpus_sha256, distin
 
 ## GitHub Actions
 
-This pre-release example pins a specific commit. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately.
+This example pins the commit tagged `v1.0.0`. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately.
 
 ```yaml
 - name: Compare AI evaluations
   id: guard
-  uses: JeanneBM/ai-regression-guard@d9ffde3224c093fff36c0e57c06cf98e51ce899c
+  uses: JeanneBM/ai-regression-guard@e318e6a711a243ab426dfff36245de0dbef3ca8f
   with:
     baseline: eval/baseline.json
     current: eval/current.json
