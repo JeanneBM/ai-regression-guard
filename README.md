@@ -6,6 +6,8 @@ Compare saved evaluation results per question in CI. Runs offline with Node.js 2
 
 In a local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
 
+[See the public demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/pull/30) and its [intentionally failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542). On synthetic data, total citations rise from 3/9 to 6/9, but X01 falls from 3/3 to 0/3. The action flags exactly one regression.
+
 Try the synthetic example below. Citation coverage rises from 1/3 to 2/3 across three different questions while X01 loses its citation. The guard reports X01 and exits 1.
 
     node --test
@@ -36,7 +38,9 @@ Agents that sometimes fail need a tolerance too. By default any increase in AGEN
 
 With five attempts this accepts one extra failure and rejects two.
 
-**Migration from the first prototype** · Counts now refer to groups. To keep exact ID pairing, set `"grouping":"trial"` at the top level in both reports. Without suffixes each ID remains a separate group. Do not mix X07 and X07-r1 in one report.
+By default a single timeout makes the comparison INCONCLUSIVE. Add `"TIMEOUT":{"tolerance":0.1}` to allow up to 10% timeouts per question on **each** side. This cap allows one timeout in ten attempts. Tolerated timeouts appear in the report and supply no measurements. They never count as AGENT_FAIL or qualify a baseline for repair. SETUP_FAIL and INCONCLUSIVE remain blocking.
+
+**Migration from the first prototype** · Counts now refer to groups. To keep exact ID pairing, set `"grouping":"trial"` at the top level in both reports. Without suffixes each ID remains a separate group. The summary warns whenever it strips a suffix. Use trial grouping for distinct IDs such as model-r1 and model-r2. Do not mix X07 and X07-r1 in one report.
 
 ## Set absolute quality and cost limits
 
@@ -44,10 +48,13 @@ A repaired agent can complete every trial and still give poor answers. Add optio
 
 ```json
 {
+  "AGENT_FAIL": {"tolerance":0.2},
   "exception_cited": {"direction":"higher","tolerance":0.5,"minRepeats":10,"minValue":0.6},
   "cost_usd": {"direction":"lower","relative":true,"tolerance":0.2,"maxValue":0.02}
 }
 ```
+
+Schedule extra attempts on both sides, for example 13 for a minimum of 10. The failure tolerance permits two extra failures in 13 attempts. It never lowers the evidence minimum.
 
 Binary thresholds move in steps. With three measurements a floor of 0.7 requires 3/3, because 2/3 is below 0.7. The example above accepts 6/10 and rejects 5/10. With fewer than ten candidate measurements the citation floor is skipped and the usual insufficient-evidence and failure rules apply. If the candidate has ten measurements and the baseline has only nine due to an agent failure, the floor still applies to the candidate.
 
@@ -90,6 +97,23 @@ At ten completed repeats the chance of an alarm across eight unchanged questions
 
 At ten repeats the floor raises detection from 40.399% to 94.524% and the unchanged suite alarm rate from 0.044% to 9.789%. In this scenario twenty repeats with the floor keep the suite alarm rate below 2% while detecting over 99% of drops. These are model-based estimates. Check repeated unchanged runs from your own system, especially if questions share failure modes or you reuse a fixed baseline.
 
+### How often do agent failures block an unchanged suite?
+
+Run `node calibrate-failures.js`. This separate calculation holds citation coverage at 1 and cost at USD 0.01 for every completed attempt. It enumerates independent AGENT_FAIL counts on both sides for eight independent questions using the bounded policy with the indicated tolerance. The 1.300% citation estimate above excludes these failures.
+
+| Attempts per side | Failure probability | Tolerance | Any failure increase over tolerance | Suite REGRESSION | Suite INCONCLUSIVE |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 0.01 | 0 | 51.663% | 24.879% | 55.093% |
+| 10 | 0.01 | 0.2 | 0.082% | 0.020% | 79.952% |
+| 10 | 0.05 | 0 | 91.781% | 2.354% | 97.619% |
+| 10 | 0.05 | 0.2 | 5.629% | 0.005% | 99.968% |
+| 13 | 0.01 | 0 | 60.034% | 60.031% | 0.005% |
+| 13 | 0.01 | 0.2 | 0.187% | 0.187% | 0.005% |
+| 13 | 0.05 | 0 | 94.247% | 91.993% | 2.455% |
+| 13 | 0.05 | 0.2 | 10.451% | 10.197% | 2.751% |
+
+The fourth column counts any flagged question, even when a different question makes the suite INCONCLUSIVE. Both verdicts block by default. At 1% failure probability and 0.2 tolerance, increasing attempts from 10 to 13 reduces incomplete suites from 79.952% to 0.005%. Recalibrate for your own failure rate.
+
 ### A noisier question
 
 `node calibrate.js --baseline 0.3333333333333333 --candidate 0.05 --questions 8 --repeats 3,5,10,20 --tolerance 0.5`
@@ -119,12 +143,12 @@ The converter expects regrag eval exception reports with a corpus_sha256, distin
 
 ## GitHub Actions
 
-Use `@v1` for compatible updates. For an enforced gate, pin the full commit SHA of a release you reviewed, because tags can move. Supply a trusted baseline and policy, and generate the candidate separately.
+This pre-release example pins a specific commit. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately.
 
 ```yaml
 - name: Compare AI evaluations
   id: guard
-  uses: JeanneBM/ai-regression-guard@v1
+  uses: JeanneBM/ai-regression-guard@d9ffde3224c093fff36c0e57c06cf98e51ce899c
   with:
     baseline: eval/baseline.json
     current: eval/current.json
@@ -138,16 +162,16 @@ The action writes a job summary with up to 100 findings and outputs verdict, reg
 
 Use the [generic input example](examples/baseline.json) and [policy](examples/policy.json). UTF-8 JSON with or without a BOM is accepted. Use the same suite identifier for the same dataset and protocol. IDs and metric names must start with an ASCII letter or digit and use at most 80 letters, digits, underscores, dots or hyphens. Duplicate IDs are rejected.
 
-PASS means the evaluator completed and supplied finite numeric measurements. A policy maps metric names to a direction (higher or lower), a nonnegative tolerance and optional minRepeats (default 1). Only listed metrics are checked and at least one is required. AGENT_FAIL is reserved for the failure tolerance. With relative set to true, a tolerance of 0.2 permits a change of 20% of the absolute baseline mean. A zero baseline permits no adverse relative change.
+PASS means the evaluator completed and supplied finite numeric measurements. A policy maps metric names to a direction (higher or lower), a nonnegative tolerance and optional minRepeats (default 1). Only listed metrics are checked and at least one is required. AGENT_FAIL and TIMEOUT are reserved for status tolerances. With relative set to true, a tolerance of 0.2 permits a change of 20% of the absolute baseline mean. A zero baseline permits no adverse relative change.
 
 | Verdict | Exit | Meaning |
 |---|---|---|
 | PASS | 0 | Within tolerance, including a repaired AGENT_FAIL with valid candidate measurements |
 | REGRESSION | 1 | Absolute bound violation, excess metric loss or an increase in AGENT_FAIL above its tolerance |
-| INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient candidate measurements, missing metric, TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
+| INCONCLUSIVE | 2 | Missing group, unequal counts, insufficient measurements, missing metric, excess TIMEOUT, SETUP_FAIL, INCONCLUSIVE or all attempts failed on both sides |
 | INVALID | 2 | Invalid JSON, schema, policy, duplicate ID, empty baseline or mismatched suite or grouping |
 
-An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. If the candidate meets minRepeats and the baseline does not because its attempts failed, this is a repair: the baseline comparison is skipped but candidate bounds still apply. The repaired answers can still be poor, so refresh the baseline afterwards. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
+An incomplete group takes precedence over regressions in the verdict. Findings from other groups remain visible. Metrics use only successful attempts on each side. With minRepeats 3, a baseline of two hits and one AGENT_FAIL against three misses is INCONCLUSIVE. A partial baseline below the minimum cannot establish quality. Candidate bounds still apply and violations remain visible in the regression count. Only a baseline consisting entirely of AGENT_FAIL can pass as a repair when the candidate meets all requirements. The summary explicitly notes that quality could not be compared. Refresh that baseline before relying on relative checks. If new failures exceed the tolerance, the group is a REGRESSION even when too few measurements remain. Setting fail-on-regression to false changes only the REGRESSION exit code to 0.
 
 ## License
 

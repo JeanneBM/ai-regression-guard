@@ -39,9 +39,9 @@ const F='AGENT_FAIL';
 test('minRepeats counts measurements, not failed attempts',()=>{
   assert.equal(verdict([F,F,1],[F,F,0],0.5,3),'INCONCLUSIVE');
   assert.equal(verdict([F,F,1],[F,F,1],0.5,3),'INCONCLUSIVE');
-  // Repairs pass even when the baseline had too few measurements to compare.
+  // Only an entirely failed baseline qualifies for repair.
   assert.equal(verdict([F,F,F],[1,1,1],0.5,3),'PASS');
-  assert.equal(verdict([F,F,1],[1,1,1],0.5,3),'PASS');
+  assert.equal(verdict([F,F,1],[1,1,1],0.5,3),'INCONCLUSIVE');
   // A partial repair still lacks candidate evidence.
   assert.equal(verdict([F,F,1],[F,1,1],0.5,3),'INCONCLUSIVE');
   // New failures stay a regression instead of being masked by the shortage.
@@ -114,4 +114,48 @@ test('synthetic end-to-end conversion detects a citation loss',()=>{
   const r=compare(convert([base]),convert([sample]),require('./examples/exception-policy.json'));
   assert.deepEqual([r.verdict,r.regressions,r.incomplete],['REGRESSION',1,0]);
   assert.equal(r.findings[0][2],'exception_cited 1/1 → 0/1');
+});
+test('partial baseline cannot hide complete quality loss',()=>{
+  for (const n of [3,10]) {
+    const r=withFail([...Array(n-1).fill(1),F],Array(n).fill(0),0.2,n);
+    assert.deepEqual([r.verdict,r.incomplete,r.regressions],['INCONCLUSIVE',1,0]);
+    assert.match(require('./index').render(r),new RegExp('baseline has '+(n-1)));
+  }
+  const repaired=withFail([F,F,F],[0,0,0],0,3);
+  assert.equal(repaired.verdict,'PASS');
+  assert.match(require('./index').render(repaired),/baseline has no measurements/);
+});
+test('warn about suffix grouping only when applied',()=>{
+  const a=run([1,0]), b=run([0,1]), policy={hit:{direction:'higher',tolerance:0}};
+  const summary=()=>require('./index').render(compare(a,b,policy));
+  assert.match(summary(),/stripping -rN.*"grouping":"trial"/);
+  a.grouping=b.grouping='trial';
+  assert.doesNotMatch(summary(),/stripping/);
+});
+test('timeout cap is per side and never supplies evidence or offsets agent failures',()=>{
+  const T='TIMEOUT';
+  const check=(a,b,tolerance=0.25,minRepeats=2)=>compare(run(a),run(b),{
+    TIMEOUT:{tolerance},hit:{direction:'higher',tolerance:0,minRepeats}
+  });
+  const clean=[1,1,1,1], one=[1,T,1,1], two=[1,T,T,1];
+  assert.equal(check(clean,one).verdict,'PASS');
+  assert.match(check(clean,one).notes.join(),/TIMEOUT 0\/4 → 1\/4/);
+  assert.equal(check(one,clean).verdict,'PASS');
+  assert.equal(check(two,clean).verdict,'INCONCLUSIVE');
+  assert.equal(check(clean,two).verdict,'INCONCLUSIVE');
+  assert.equal(check(clean,one,0.25,4).verdict,'INCONCLUSIVE');
+  assert.equal(check([T,T], [1,1],1).verdict,'INCONCLUSIVE');
+  assert.equal(check(one,[1,F,1,1]).verdict,'REGRESSION');
+  assert.equal(check(clean,[0,T,1,1]).verdict,'REGRESSION');
+  assert.equal(check(clean,[1,'SETUP_FAIL',1,1],1).verdict,'INCONCLUSIVE');
+  for (const cap of [-1,2,'1']) assert.throws(()=>check(clean,one,cap),/TIMEOUT/);
+});
+test('bounded policy calibration separates excess failures from suite verdicts',()=>{
+  const {suite}=require('./calibrate-failures');
+  assert.equal(require('./examples/bounded-policy.json').AGENT_FAIL.tolerance,0.2);
+  const strict=suite(10,0.01,0), tolerant=suite(10,0.01,0.2);
+  assert.equal(strict.anyExcess.toFixed(4),'0.5166');
+  assert.equal(tolerant.anyExcess.toFixed(5),'0.00082');
+  assert.equal(tolerant.incomplete.toFixed(4),'0.7995');
+  assert.ok(suite(13,0.01,0.2).incomplete<0.0001);
 });
