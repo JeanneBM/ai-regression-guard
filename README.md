@@ -1,6 +1,23 @@
-# AI Regression Guard
+# Repeat-Aware Eval Gate
 
-**Catch regressions on individual questions before merging a change to your AI system.** AI Regression Guard compares two saved JSON evaluation reports and shows reviewers which questions crossed a quality, reliability or cost threshold. It runs offline on Node.js 24 with no external dependencies or model calls.
+**Catch regressions on individual questions before merging a change to your AI system.** Repeat-Aware Eval Gate compares two saved JSON evaluation reports and shows reviewers which questions crossed a quality, reliability or cost threshold. For repeated trials, it compares per-question averages and checks that enough attempts completed. It runs offline on Node.js 24 with no external dependencies or model calls.
+
+## GitHub Actions
+
+This example pins `v1.0.0`, which uses the earlier report title. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately. A new question with no matching baseline returns `INCONCLUSIVE`. Add its approved baseline measurements before comparing the expanded suite.
+
+```yaml
+- name: Compare AI evaluations
+  id: guard
+  uses: JeanneBM/ai-regression-guard@e318e6a711a243ab426dfff36245de0dbef3ca8f
+  with:
+    baseline: eval/baseline.json
+    current: eval/current.json
+    policy: eval/policy.json
+    fail-on-regression: 'true'
+```
+
+The action writes a job summary with up to 100 findings and outputs verdict, regressions and incomplete. The last two count distinct groups and may overlap. Configure a required check to enforce the gate. Keep sensitive data out of labels and file paths.
 
 ## Why run this check in CI?
 
@@ -15,10 +32,10 @@ The [synthetic demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/
 | X03 | 0/3 | 3/3 | Gained |
 | **Overall** | **3/9** | **6/9** | **Coverage doubled** |
 
-The [failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542) produced this report excerpt.
+The [failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542) produced the following result, shown here with the current report title.
 
 ```text
-## AI Regression Guard · REGRESSION
+## Repeat-Aware Eval Gate · REGRESSION
 
 Baseline groups **3** · Regressed **1** · Incomplete **0**
 
@@ -35,7 +52,7 @@ The reviewer can inspect X01 immediately. Did retrieval still return the excepti
 2. **Compare reports on every pull request.** Add the [GitHub Actions step](#github-actions) after evaluation. Keep the approved baseline and policy outside the proposed change’s control. Reviewers get the same thresholds and a list of affected questions on every run.
 3. **Decide whether to ship.** Require the check for merges or make deployment depend on its success. With default settings, a regression fails the job. An INCONCLUSIVE or INVALID verdict also fails the job, even with `fail-on-regression: false`.
 
-**Before requiring a green check**, set `minValue` for critical higher-is-better metrics and `maxValue` for costs. If every baseline attempt ended in AGENT_FAIL, the guard skips the comparison and adds a note. Three completed candidate scores of zero can then pass without a floor. A positive floor blocks that result.
+**Before requiring a green check**, set `minValue` for critical higher-is-better metrics and `maxValue` for costs. If every baseline attempt ended in AGENT_FAIL, the gate skips the comparison and adds a note. Three completed candidate scores of zero can then pass without a floor. A positive floor blocks that result.
 
 **What to do when the check fails**
 
@@ -45,7 +62,7 @@ The reviewer can inspect X01 immediately. Did retrieval still return the excepti
 | INCONCLUSIVE | Check for missing questions, timeouts or too few completed attempts. Restore sufficient evidence and rerun. |
 | INVALID | Correct the input files, suite identifiers or policy before comparing again. |
 
-Guard can only detect changes your evaluator measures. A citation score alone cannot establish that the answer interpreted the exception correctly. To track completeness, have the evaluator score each required element and include those metrics in the policy. Guard identifies where scores changed. Diagnosing the cause requires the underlying answers and traces.
+The gate can only detect changes your evaluator measures. A citation score alone cannot establish that the answer interpreted the exception correctly. To track completeness, have the evaluator score each required element and include those metrics in the policy. The gate identifies where scores changed. Diagnosing the cause requires the underlying answers and traces.
 
 Before making the check mandatory, [calibrate tolerances](#calibrate-before-blocking-merges) on repeated runs of an unchanged system. Model outputs can vary even when the code stays the same.
 
@@ -81,7 +98,7 @@ The [14 December baseline](https://github.com/JeanneBM/regulatory-rag-assistant-
 **X07 failed the absolute floor. Its full citation score stayed at 0/3.** The [measurement extract](examples/v3-measurements.json) includes both replay policies. Both check only `exception_cited` with `direction: higher`, `minRepeats: 3` and `tolerance: 0`.
 
 - `changeOnly` returns **PASS** because no question lost full coverage.
-- `withFloor` adds `minValue: 0.6`, requiring at least two hits in three attempts. The guard labels the persistent X07 violation **REGRESSION** even though the baseline also failed the floor.
+- `withFloor` adds `minValue: 0.6`, requiring at least two hits in three attempts. The gate labels the persistent X07 violation **REGRESSION** even though the baseline also failed the floor.
 
 X07 had partial citations in two baseline attempts and one candidate attempt, a distinction the binary full-coverage metric cannot capture.
 
@@ -95,7 +112,7 @@ The [test](v3.test.js) runs the actual `regrag.js` CLI and checks both verdicts.
 
 ## Use repeated evaluations
 
-Give each question a stable ID and append a numeric repetition suffix, e.g. X07-r1, X07-r2, X07-r3. By default the guard strips the final -rN and compares arithmetic means per question. For binary values these are success rates. Moving a hit between repetitions cannot cause a regression. A change from 1/3 to 2/3 passes a higher-is-better rule.
+Give each question a stable ID and append a numeric repetition suffix, e.g. X07-r1, X07-r2, X07-r3. By default the gate strips the final -rN and compares arithmetic means per question. For binary values these are success rates. Moving a hit between repetitions cannot cause a regression. A change from 1/3 to 2/3 passes a higher-is-better rule.
 
 For noisy citation measurements use [this policy](examples/repeated-policy.json).
 
@@ -220,23 +237,6 @@ For multiple runs pass one complete report per repetition, for example
     node regrag.js repeated.json run1.json run2.json run3.json
 
 The converter expects regrag eval exception reports with a corpus_sha256, distinct utc values and matching case sets within each series. It refuses to overwrite an existing file. For completed questions every expected_exceptions entry must have boolean retrieved and cited flags. exception_retrieved and exception_cited equal 1 only when all expected exceptions meet that criterion. The answered metric is 0 when regrag returns insufficient_evidence or review_required, because the reader received no answer. Losing an answer is therefore a REGRESSION. A timeout stays TIMEOUT and errors or other statuses become INCONCLUSIVE. Reports converted before the answered metric existed must be converted again. Other regrag suites need a separate mapping. Verify identical question meanings, expected exceptions and scoring protocols across configurations.
-
-## GitHub Actions
-
-This example pins the commit tagged `v1.0.0`. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately.
-
-```yaml
-- name: Compare AI evaluations
-  id: guard
-  uses: JeanneBM/ai-regression-guard@e318e6a711a243ab426dfff36245de0dbef3ca8f
-  with:
-    baseline: eval/baseline.json
-    current: eval/current.json
-    policy: eval/policy.json
-    fail-on-regression: 'true'
-```
-
-The action writes a job summary with up to 100 findings and outputs verdict, regressions and incomplete. The last two count distinct groups and may overlap. Configure a required check to enforce the gate. Keep sensitive data out of labels and file paths.
 
 ## Other evaluators
 
