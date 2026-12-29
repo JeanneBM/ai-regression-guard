@@ -146,7 +146,7 @@ This pre-release example pins a specific commit. Review the pinned code before e
 ```yaml
 - name: Compare AI evaluations
   id: guard
-  uses: JeanneBM/ai-regression-guard@main
+  uses: JeanneBM/ai-regression-guard@d9ffde3224c093fff36c0e57c06cf98e51ce899c
   with:
     baseline: eval/baseline.json
     current: eval/current.json
