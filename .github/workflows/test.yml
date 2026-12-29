@@ -1,4 +1,4 @@
-name: Guard tests
+name: Repeat-Aware Eval Gate tests
 on: [push, pull_request]
 permissions:
   contents: read

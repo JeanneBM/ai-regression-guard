@@ -158,7 +158,7 @@ function compare(base, current, policy) {
     regressions: bad.size, incomplete: gaps.size, trials: before.size, findings, notes};
 }
 function render(r) {
-  const lines = ['## AI Regression Guard · '+r.verdict, '',
+  const lines = ['## Repeat-Aware Eval Gate · '+r.verdict, '',
     'Baseline groups **'+r.trials+'** · Regressed **'+r.regressions+'** · Incomplete **'+r.incomplete+'**',''];
   if (r.findings.length) {
     lines.push('| Group | Verdict | Detail |','|---|---|---|');
@@ -185,7 +185,7 @@ function main() {
     summary = render(r);
   } catch (e) {
     r = {verdict:'INVALID', regressions:0, incomplete:0};
-    summary = '## AI Regression Guard · INVALID\n\n'+e.message+'\n';
+    summary = '## Repeat-Aware Eval Gate · INVALID\n\n'+e.message+'\n';
   }
   console.log(summary);
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY,summary);

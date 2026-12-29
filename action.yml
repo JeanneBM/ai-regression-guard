@@ -1,5 +1,5 @@
-name: AI Regression Guard
-description: Detect per-question AI evaluation regressions and missing trials in two saved JSON reports.
+name: Repeat-Aware Eval Gate
+description: Compare repeated AI evaluations per question and flag regressions or missing trials in two saved JSON reports.
 branding:
   icon: activity
   color: purple
