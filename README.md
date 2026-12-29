@@ -4,12 +4,12 @@
 
 ## GitHub Actions
 
-This example pins `v1.0.0`, which uses the earlier report title. Review the pinned code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately. A new question with no matching baseline returns `INCONCLUSIVE`. Add its approved baseline measurements before comparing the expanded suite.
+Review the action code before enforcing the gate. Supply a trusted baseline and policy, and generate the candidate separately. A new question with no matching baseline returns `INCONCLUSIVE`. Add its approved baseline measurements before comparing the expanded suite.
 
 ```yaml
 - name: Compare AI evaluations
   id: guard
-  uses: JeanneBM/ai-regression-guard@e318e6a711a243ab426dfff36245de0dbef3ca8f
+  uses: JeanneBM/repeat-aware-eval-gate@v1.0.0
   with:
     baseline: eval/baseline.json
     current: eval/current.json
