@@ -5,6 +5,10 @@ const {compare} = require('./index');
 const {calibrate,table} = require('./calibrate');
 const fs = require('node:fs');
 const path = require('node:path');
+// Git can check out CRLF on Windows while table() emits LF.
+function readText(file) {
+  return fs.readFileSync(path.join(__dirname,file),'utf8').replace(/\r\n/g,'\n');
+}
 function report(values) {
   return {suite:'evaluation',cases:values.map((v,i)=>({
     id:'Q-r'+(i+1),status:v===null?'AGENT_FAIL':'PASS',metrics:{score:v??0}
@@ -52,7 +56,7 @@ test('invalid calibration settings rejected',()=>{
     assert.throws(()=>table(args));
 });
 test('published calibration tables match the engine',()=>{
-  const readme=fs.readFileSync(path.join(__dirname,'README.md'),'utf8');
+  const readme=readText('README.md');
   for (const args of [[],['--min-value','0.7'],['--baseline','0.3333333333333333','--candidate','0.05']])
     assert.ok(readme.includes(table(args)));
 });
@@ -79,7 +83,7 @@ test('example citation floor matches documentation and calibration',()=>{
   assert.equal(check(hits(9,9),hits(9,9),rule).verdict,'INCONCLUSIVE');
   assert.equal(check(hits(10,10),hits(10,6),rule).verdict,'PASS');
   assert.equal(check(hits(10,10),hits(10,5),rule).verdict,'REGRESSION');
-  const readme=fs.readFileSync(path.join(__dirname,'README.md'),'utf8');
-  assert.ok(readme.includes(fs.readFileSync(path.join(__dirname,'examples/bounded-policy.json'),'utf8').trim()));
+  const readme=readText('README.md');
+  assert.ok(readme.includes(readText('examples/bounded-policy.json').trim()));
   assert.ok(readme.includes(table(['--min-value',String(rule.minValue),'--repeats',rule.minRepeats+',20'])));
 });
