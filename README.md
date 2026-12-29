@@ -15,13 +15,27 @@ The [synthetic demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/
 | X03 | 0/3 | 3/3 | Gained |
 | **Overall** | **3/9** | **6/9** | **Coverage doubled** |
 
-The [failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542) reports **X01 · exception_cited 3/3 → 0/3**. The reviewer can inspect X01 immediately. Did retrieval still return the exception? If so, did the answer cite it? Those questions help the team decide what to fix before shipping.
+The [failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542) produced this report excerpt.
+
+```text
+## AI Regression Guard · REGRESSION
+
+Baseline groups **3** · Regressed **1** · Incomplete **0**
+
+| Group | Verdict | Detail |
+|---|---|---|
+| X01 | REGRESSION | exception_cited 3/3 → 0/3 |
+```
+
+The reviewer can inspect X01 immediately. Did retrieval still return the exception? If so, did the answer cite it? Those questions help the team decide what to fix before shipping.
 
 ## Where it fits in your pipeline
 
 1. **Evaluate the proposed change.** Run the same questions and scoring rules used for the trusted baseline. Your evaluator reads the answers and records metrics such as citation coverage and cost.
 2. **Compare reports on every pull request.** Add the [GitHub Actions step](#github-actions) after evaluation. Keep the approved baseline and policy outside the proposed change’s control. Reviewers get the same thresholds and a list of affected questions on every run.
 3. **Decide whether to ship.** Require the check for merges or make deployment depend on its success. With default settings, a regression fails the job. An INCONCLUSIVE or INVALID verdict also fails the job, even with `fail-on-regression: false`.
+
+**Before requiring a green check**, set `minValue` for critical higher-is-better metrics and `maxValue` for costs. If every baseline attempt ended in AGENT_FAIL, the guard skips the comparison and adds a note. Three completed candidate scores of zero can then pass without a floor. A positive floor blocks that result.
 
 **What to do when the check fails**
 
@@ -143,7 +157,7 @@ Run `node calibrate-failures.js`. This separate calculation holds citation cover
 | 13 | 0.05 | 0 | 94.247% | 91.993% | 2.455% |
 | 13 | 0.05 | 0.2 | 10.451% | 10.197% | 2.751% |
 
-The fourth column counts any flagged question, even when a different question makes the suite INCONCLUSIVE. Both verdicts block by default. At 1% failure probability and 0.2 tolerance, increasing attempts from 10 to 13 reduces incomplete suites from 79.952% to 0.005%. Recalibrate for your own failure rate.
+The fourth column counts any flagged question, even when a different question makes the suite INCONCLUSIVE. Both verdicts block by default. At 1% failure probability and 0.2 tolerance, increasing attempts from 10 to 13 reduces incomplete suites from 79.952% to 0.005%. At **5%** failure probability, 13 attempts and the same tolerance still block **12.948%** of unchanged suites (10.197% REGRESSION plus 2.751% INCONCLUSIVE). That is roughly one in eight. Measure your own failure rate and test the policy on unchanged runs before requiring it. Increasing the failure tolerance alone cannot supply missing measurements.
 
 ### A noisier question
 
