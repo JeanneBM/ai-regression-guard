@@ -6,6 +6,8 @@ Compare saved evaluation results per question in CI. Runs offline with Node.js 2
 
 In a local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
 
+[See the public demo PR](https://github.com/JeanneBM/regulatory-rag-assistant-v3/pull/30) and its [intentionally failed check](https://github.com/JeanneBM/regulatory-rag-assistant-v3/actions/runs/52504788819/job/162435518542). On synthetic data, total citations rise from 3/9 to 6/9, but X01 falls from 3/3 to 0/3. The action flags exactly one regression.
+
 Try the synthetic example below. Citation coverage rises from 1/3 to 2/3 across three different questions while X01 loses its citation. The guard reports X01 and exits 1.
 
     node --test
