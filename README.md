@@ -58,6 +58,41 @@ The bundled example uses one attempt per question. Overall citation coverage ris
 
 In a separate local Regulatory RAG v3 comparison, turning off exception linking caused regressions on **6 of 8 questions**. This describes one comparison. Repeated measurements are needed to judge stability. The original reports stay outside this repository.
 
+## Replay real Regulatory RAG v3 measurements
+
+Run `node --test v3.test.js` to replay **48 recorded trials** offline. Both batches used Azure OpenAI `gpt-4.1-mini` (model version `2025-04-14`) with exception linking enabled.
+
+| Batch (UTC) | Recorded RAG v3 commit |
+|---|---|
+| Baseline · 2026-12-14 | `8329e4445a91ca3f6a199a8a8ec70aa979d1c347` |
+| Candidate · 2026-12-15 | `602a3d0f4369cf5891b15f87c8209b2e40ea8877` |
+
+The baseline’s [public snapshot](https://github.com/JeanneBM/regulatory-rag-assistant-v3/commit/d5566fb1756b7ded3f3197b25c36a92e22d2b8a1) has the same Git tree under a different commit ID.
+
+The [14 December baseline](https://github.com/JeanneBM/regulatory-rag-assistant-v3/blob/cea050b3fece200abdf6c9ac9d4e2cc3820e81e0/evidence/final240-2026-12-14.md) and [15 December candidate](https://github.com/JeanneBM/regulatory-rag-assistant-v3/blob/cea050b3fece200abdf6c9ac9d4e2cc3820e81e0/evidence/release-validation-2026-12-15.md) used the same corpus and plan. Each ran eight exception questions three times. A hit requires citations for **all** required units.
+
+| Full citations | Baseline | Candidate |
+|---|---:|---:|
+| X03 | 2/3 | 3/3 |
+| X07 | 0/3 | 0/3 |
+| Other six questions | 18/18 | 18/18 |
+| Total | 20/24 | 21/24 |
+
+**X07 failed the absolute floor. Its full citation score stayed at 0/3.** The [measurement extract](examples/v3-measurements.json) includes both replay policies. Both check only `exception_cited` with `direction: higher`, `minRepeats: 3` and `tolerance: 0`.
+
+- `changeOnly` returns **PASS** because no question lost full coverage.
+- `withFloor` adds `minValue: 0.6`, requiring at least two hits in three attempts. The guard labels the persistent X07 violation **REGRESSION** even though the baseline also failed the floor.
+
+X07 had partial citations in two baseline attempts and one candidate attempt, a distinction the binary full-coverage metric cannot capture.
+
+```text
+X07 | REGRESSION | exception_cited 0/3 violates minValue 0.6 (baseline also violated this limit at 0/3)
+```
+
+The [test](v3.test.js) runs the actual `regrag.js` CLI and checks both verdicts. CI passes when it reproduces them. The [measurement extract](examples/v3-measurements.json) retains the source digests and the fields needed from each archive’s `regression/results.jsonl`. Rows contain case ID, repeat, status, retrieved, fully cited, cited units and required units. The converter receives one report per repeat, keyed by batch UTC plus the recorded repeat number. Raw answers stay outside this repository.
+
+**Verification limits.** Each `archive_sha256` lets someone with the private ZIP check that its bytes match the recorded digest. The other digests identify the corpus, evaluation plan and canonical result rows. Readers can reproduce both verdicts from the public extract. Without the private source files they cannot independently verify that the extract faithfully represents those files.
+
 ## Use repeated evaluations
 
 Give each question a stable ID and append a numeric repetition suffix, e.g. X07-r1, X07-r2, X07-r3. By default the guard strips the final -rN and compares arithmetic means per question. For binary values these are success rates. Moving a hit between repetitions cannot cause a regression. A change from 1/3 to 2/3 passes a higher-is-better rule.
