@@ -14,7 +14,7 @@ const check = (a,b,extra) => compare(report(a),report(b),{
   score:{direction:'higher',tolerance:0.5,...extra}
 });
 test('absolute floor applies even after a repair',()=>{
-  const base=[1,1,null], current=[0,0,0];
+  const base=[null,null,null], current=[0,0,0];
   assert.equal(check(base,current,{minRepeats:3}).verdict,'PASS');
   const r=check(base,current,{minRepeats:3,minValue:0.7});
   assert.equal(r.verdict,'REGRESSION');
@@ -68,7 +68,8 @@ test('unchanged violations retain the verdict and identify the baseline',()=>{
 test('no prior violation claim for compliant, opposite or undersampled baseline',()=>{
   for (const before of [[0.6,0.6],[1,1],[0,null]]) {
     const r=check(before,[0,0],{minValue:0.6,maxValue:0.9,minRepeats:2});
-    assert.equal(r.verdict,'REGRESSION');
+    assert.equal(r.verdict,before.includes(null)?'INCONCLUSIVE':'REGRESSION');
+    assert.equal(r.regressions,1);
     assert.doesNotMatch(JSON.stringify(r.findings),/baseline also/);
   }
 });

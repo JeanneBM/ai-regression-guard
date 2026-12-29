@@ -53,9 +53,11 @@ function compare(base, current, policy) {
   check(base.suite === current.suite, 'Mismatched suite: baseline '+base.suite+', current '+current.suite);
   check(object(policy) && Object.keys(policy).length, 'Empty policy');
   // AGENT_FAIL is reserved: it limits the share of failed attempts, not a metric.
-  const {AGENT_FAIL: failRule = {tolerance:0}, ...metricRules} = policy;
-  check(object(failRule) && Object.keys(failRule).every(k => k === 'tolerance')
-    && Number.isFinite(failRule.tolerance) && failRule.tolerance >= 0 && failRule.tolerance <= 1, 'Invalid AGENT_FAIL policy');
+  const {AGENT_FAIL: failRule = {tolerance:0}, TIMEOUT: timeoutRule = {tolerance:0}, ...metricRules} = policy;
+  for (const [status,rule] of [['AGENT_FAIL',failRule],['TIMEOUT',timeoutRule]]) {
+    check(object(rule) && Object.keys(rule).every(k => k === 'tolerance')
+      && Number.isFinite(rule.tolerance) && rule.tolerance >= 0 && rule.tolerance <= 1, 'Invalid '+status+' policy');
+  }
   const rules = Object.entries(metricRules);
   check(rules.length, 'Policy lists no metrics');
   for (const [name,r] of rules) {
@@ -69,6 +71,10 @@ function compare(base, current, policy) {
       && (r.relative === undefined || typeof r.relative === 'boolean'), 'Invalid metric policy');
   }
   const findings = [], bad = new Set(), gaps = new Set();
+  const notes = [];
+  if (grouping === 'question' && [base,current].some(run => run.cases.some(row => /-r[0-9]+$/.test(row.id)))) {
+    notes.push('Grouped IDs by stripping -rN. For distinct questions set `"grouping":"trial"` in both reports.');
+  }
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const a = before.get(id), b = after.get(id);
     function flag(set, reason) {
@@ -83,22 +89,28 @@ function compare(base, current, policy) {
       flag(gaps, 'Unequal repeat counts '+a.length+' → '+b.length);
       continue;
     }
-    const invalid = [...a,...b].filter(row => !['PASS','AGENT_FAIL'].includes(row.status));
+    const timeouts = [a,b].map(rows => rows.filter(row => row.status === 'TIMEOUT').length);
+    const invalid = [...a,...b].filter(row => ['SETUP_FAIL','INCONCLUSIVE'].includes(row.status)
+      || (row.status === 'TIMEOUT' && Math.max(...timeouts)/a.length > timeoutRule.tolerance));
     if (invalid.length) {
       flag(gaps, [...new Set(invalid.map(row => row.status))].join(', '));
       continue;
     }
     const left = a.filter(row => row.status === 'PASS');
     const right = b.filter(row => row.status === 'PASS');
-    const extraFailures = (left.length-right.length) / a.length;
+    if (timeouts.some(Boolean)) notes.push(id+' TIMEOUT '+timeouts[0]+'/'+a.length+' → '+timeouts[1]+'/'+b.length+' within tolerance.');
+    const failures = [a,b].map(rows => rows.filter(row => row.status === 'AGENT_FAIL').length);
+    const extraFailures = (failures[1]-failures[0]) / a.length;
     const failing = extraFailures > failRule.tolerance + 4 * Number.EPSILON;
     if (failing) {
-      flag(bad, 'AGENT_FAIL '+(a.length-left.length)+'/'+a.length+' → '+(b.length-right.length)+'/'+b.length);
+      flag(bad, 'AGENT_FAIL '+failures[0]+'/'+a.length+' → '+failures[1]+'/'+b.length);
     }
     if (!right.length && !left.length) {
       flag(gaps, 'All trials failed on both sides');
       continue;
     }
+    const repaired = failures[0] === a.length;
+    if (repaired && right.length) notes.push(id+' baseline has no measurements (all AGENT_FAIL). Skipped comparison. Refresh the baseline.');
     for (const [key,rule] of rules) {
       // Failed attempts carry no measurement, so they cannot satisfy minRepeats.
       const min = rule.minRepeats ?? 1;
@@ -107,8 +119,9 @@ function compare(base, current, policy) {
         if (!failing) flag(gaps, key+' needs '+min+' measurements, candidate has '+right.length);
         continue;
       }
-      // Here the candidate recovered enough attempts that the baseline had lost:
-      // a repair, with too little baseline evidence to compare this metric.
+      if (left.length < min && !repaired) {
+        flag(gaps, key+' needs '+min+' measurements, baseline has '+left.length);
+      }
       const old = left.length >= min && mean(left,key);
       const next = mean(right,key);
       // Candidate limits also apply when a repaired baseline has too few measurements.
@@ -142,7 +155,7 @@ function compare(base, current, policy) {
     }
   }
   return {verdict: gaps.size ? 'INCONCLUSIVE' : bad.size ? 'REGRESSION' : 'PASS',
-    regressions: bad.size, incomplete: gaps.size, trials: before.size, findings};
+    regressions: bad.size, incomplete: gaps.size, trials: before.size, findings, notes};
 }
 function render(r) {
   const lines = ['## AI Regression Guard · '+r.verdict, '',
@@ -151,6 +164,10 @@ function render(r) {
     lines.push('| Group | Verdict | Detail |','|---|---|---|');
     for (const row of r.findings.slice(0,100)) lines.push('| '+row.join(' | ')+' |');
     if (r.findings.length > 100) lines.push('', 'Showing first 100 of '+r.findings.length+' findings.');
+  }
+  if (r.notes?.length) {
+    lines.push('', '### Notes', ...r.notes.slice(0,100).map(note => '- '+note));
+    if (r.notes.length > 100) lines.push('Showing first 100 of '+r.notes.length+' notes.');
   }
   return lines.join('\n')+'\n';
 }
